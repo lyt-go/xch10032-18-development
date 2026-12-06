@@ -9,6 +9,9 @@ import sqlite3
 
 from app.seed import SEED_ROWS
 
+# 内部工作区：交接包是污染事件的办理载体，不在工作台模块清单里单列。
+INTERNAL_MODULES = {"handover_package"}
+
 
 class Store:
     def __init__(self):
@@ -32,16 +35,29 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        """单模块写事务。"""
+        with self.edit_many(module):
+            yield
+
+    @contextmanager
+    def edit_many(self, *modules):
+        """多模块写事务：同一把 SQLite 写锁内读写全部模块，提交前校验。
+
+        分河段交接要同时更新交接包、调查凭据、污染事件和流域调查，
+        必须在同一个 BEGIN IMMEDIATE 事务里完成，否则并发窗口会各签发一份凭据。
+        """
+        unique = tuple(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            records = {module: self.read(db, module) for module in unique}
+            token = self.active.set((db, records))
             try:
-                yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                yield records
+                for module, rows in records.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(rows, ensure_ascii=False), module),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -53,13 +69,15 @@ class Store:
         return json.loads(row[0]) if row else []
 
     def module_names(self):
-        return sorted(SEED_ROWS)
+        return sorted(set(SEED_ROWS) - INTERNAL_MODULES)
 
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, records = active
+            if module in records:
+                return records[module]
+            return self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 
@@ -70,7 +88,9 @@ class Store:
         with closing(self.connect()) as db:
             modules = []
             for key, encoded in db.execute(
-                "SELECT name, records FROM modules ORDER BY name"
+                "SELECT name, records FROM modules WHERE name NOT IN (%s) ORDER BY name"
+                % ",".join("?" * len(INTERNAL_MODULES)),
+                tuple(INTERNAL_MODULES),
             ):
                 rows = json.loads(encoded)
                 modules.append(

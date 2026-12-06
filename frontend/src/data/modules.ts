@@ -193,6 +193,7 @@ export const MODULES: ModuleMeta[] = [
     hold: null,
     actionTargets: {"接报登记": "处置中", "开展处置": "已控制", "解除警报": "已消除", "结案归档": "已结案"},
     metrics: ["事件总数", "已消除事件", "处置中事件"],
+    handover: true,
   },
   {
     key: "expend_budget",

@@ -29,3 +29,7 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+    claim_no: str | None = None
+    package_no: str | None = None
+    segment: str | None = None
+    disposal_no: str | None = None

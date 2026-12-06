@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from app.store import store
 from app.services import SERVICES
+from app.services.handover import decorate_event
 
 router = APIRouter(prefix="/api/cross", tags=["跨模块聚合"])
 
@@ -88,7 +89,13 @@ def water_quality_chain() -> dict[str, Any]:
 
         item = {
             "water_quality": {f: q.get(f) for f in ["id", "采样断面", "采样深度", "水温", "pH值", "溶解氧", "氨氮", "status"]},
-            "pollution_events": [{"id": e["id"], "事件编号": e.get("事件编号"), "污染物": e.get("污染物"), "status": e["status"]} for e in related_events],
+            "pollution_events": [{
+                "id": e["id"], "事件编号": e.get("事件编号"), "污染物": e.get("污染物"),
+                "status": e["status"],
+                "已办河段": decorated.get("已办河段", "无"),
+                "待办河段": decorated.get("待办河段", "无"),
+                "交接回执": decorated.get("交接回执", ""),
+            } for e in related_events for decorated in [decorate_event(e)]],
             "pollution_count": len(related_events),
         }
         chains.append(item)

@@ -5,7 +5,7 @@ export type EntryRow = {
   status: string
   pending: boolean
   abnormal: boolean
-  [field: string]: string | number | boolean
+  [field: string]: string | number | boolean | unknown
 }
 
 export type ModuleMeta = {
@@ -18,6 +18,7 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   hold?: { action: string; source: string; match_field: string; source_status: string; message: string } | null
+  handover?: boolean
   metrics: string[]
 }
 
@@ -31,6 +32,7 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+  entry?: Record<string, unknown> | null
 }
 
 export type OverviewResult = {
